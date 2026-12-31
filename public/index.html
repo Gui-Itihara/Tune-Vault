@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>TuneVault</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1 id="logo">TuneVault</h1>
+
+  <div id="search-bar">
+    <input id="search-input" type="text" placeholder="Pesquisar artista, álbum ou música">
+    <button id="search-btn">🔍</button>
+
+    <div id="avatar-container" aria-haspopup="true">
+      <img id="avatar" src="https://i.pravatar.cc/40" alt="Avatar">
+      <div id="avatar-menu" role="menu" aria-hidden="true">
+        <a href="#" data-action="home">Home</a>
+        <a href="#" data-action="profile">Perfil</a>
+        <a href="#" data-action="my-albums">Meus Álbuns</a>
+        <a href="#" data-action="my-tabs">Minhas Tabs</a>
+        <a href="#" data-action="settings">Configurações</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Home / Search Results -->
+  <section id="main-content" class="fade-container active content-pad">
+    <h2>Bem-vindo ao TuneVault</h2>
+    <div id="search-results" class="grid"></div>
+  </section>
+
+  <!-- Artist details -->
+  <section id="artist-details" class="fade-container content-pad"></section>
+
+  <!-- Album details -->
+  <section id="album-details" class="fade-container content-pad"></section>
+
+  <!-- Profile page -->
+  <section id="profile-page" class="fade-container content-pad">
+    <div class="profile-card">
+      <div class="profile-left">
+        <img id="profile-avatar" src="" alt="Avatar">
+      </div>
+      <div class="profile-right">
+        <h2 id="profile-name">Nome do Usuário</h2>
+        <p id="profile-bio" class="muted">Bio do usuário</p>
+        <div style="margin-top:12px;">
+          <button id="edit-profile-btn" class="btn-primary">Editar Perfil</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="favorites-section">
+      <h3>Meus Álbuns Favoritos</h3>
+      <div id="favorite-albums" class="fav-grid"></div>
+      <div style="margin-top:12px;">
+        <button id="add-favorite-album-btn" class="btn-outline">+ Adicionar Álbum</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- Edit profile -->
+  <section id="edit-profile-page" class="fade-container content-pad">
+    <div class="edit-card">
+      <div class="edit-left">
+        <div id="avatar-uploader" class="avatar-uploader">
+          <div id="avatar-drop-area" class="drop-area" tabindex="0">
+            <div class="avatar-preview-wrap">
+              <img id="avatar-preview" src="https://i.pravatar.cc/80" alt="Preview">
+              <div class="avatar-overlay">Trocar foto</div>
+            </div>
+            <div class="avatar-controls">
+              <label class="btn-outline file-btn">
+                Selecionar arquivo
+                <input id="edit-avatar-file" type="file" accept="image/*" hidden>
+              </label>
+              <p class="muted">Arraste uma imagem aqui ou selecione um arquivo.</p>
+              <p class="muted small">Ou cole uma URL no campo abaixo.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="edit-right">
+        <label class="field-label">Nome de usuário</label>
+        <input id="edit-username" type="text" placeholder="Seu nome" class="input-field">
+
+        <label class="field-label">URL do Avatar (opcional)</label>
+        <input id="edit-avatar" type="text" placeholder="https://..." class="input-field">
+
+        <label class="field-label">Bio</label>
+        <textarea id="edit-bio" class="input-field textarea-field" placeholder="Escreva sua bio..."></textarea>
+
+        <div style="display:flex;gap:10px;margin-top:14px;">
+          <button id="save-profile-btn" class="btn-primary">Salvar alterações</button>
+          <button id="cancel-edit-profile" class="btn-ghost" onclick="openProfilePage(true)">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- My Albums -->
+  <section id="my-albums-page" class="fade-container content-pad">
+    <div class="my-albums-header">
+      <h2>Meus Álbuns</h2>
+      <div class="sort-block">
+        <button id="sort-toggle-btn" class="sort-toggle">Organizar por ▾</button>
+        <div id="sort-menu" class="sort-menu popup-style" aria-hidden="true">
+          <button data-sort="artist-asc">Artista A-Z</button>
+          <button data-sort="artist-desc">Artista Z-A</button>
+          <button data-sort="name-asc">Nome A-Z</button>
+          <button data-sort="name-desc">Nome Z-A</button>
+          <button data-sort="added-recent">Adicionados Recentes</button>
+          <button data-sort="added-old">Adicionados Antigos</button>
+          <button data-sort="release-recent">Data de Lançamento Mais Recente</button>
+          <button data-sort="release-old">Data de Lançamento Mais Antiga</button>
+          <button data-sort="artist-grouped">Separar por artista</button>
+        </div>
+      </div>
+    </div>
+    <div id="my-albums-container">
+      <!-- Estrutura de artista + álbuns -->
+      <!-- Exemplo, será substituído dinamicamente pelo JS -->
+      <!--
+      <h3 class="artist-subtitle">Artista 1</h3>
+      <div class="artist-albums"></div>
+      -->
+    </div>
+  </section>
+
+  <!-- Album search modal -->
+  <section id="album-search-modal" class="fade-container content-pad">
+    <h2>Buscar Álbum</h2>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+      <input id="album-search-input" type="text" placeholder="Digite o nome do álbum" class="input-field">
+      <button id="album-search-btn" class="btn-primary">Buscar</button>
+      <button id="close-album-search" class="btn-ghost">Fechar</button>
+    </div>
+    <div id="album-search-results" class="grid" style="margin-top:12px;"></div>
+  </section>
+
+  <!-- Tab editor -->
+  <section id="tab-editor-container" class="fade-container content-pad">
+    <button id="close-tab-editor" class="btn-ghost">✖ Fechar</button>
+    <h2 id="song-title">Tab Personalizada</h2>
+    <textarea id="tab-editor" class="input-field textarea-field" placeholder="Escreva a tab aqui..."></textarea><br>
+    <button id="save-btn" class="btn-primary">Salvar</button>
+  </section>
+</main>
+
+<!-- Floating player -->
+<div id="floating-player" class="floating-player" aria-hidden="true">
+  <div id="floating-player-header" class="floating-player-header">
+    <img id="player-thumb" src="" alt="Capa" width="50" height="50">
+    <div id="player-track-title"></div>
+    <button id="player-close" class="btn-ghost">✖</button>
+  </div>
+  <div id="player-iframe-container"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
+

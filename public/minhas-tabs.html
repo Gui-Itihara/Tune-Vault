@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minhas Tabs - TuneVault</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div id="logo" onclick="window.location.href='/'">TuneVault</div>
+  <h2 style="margin-left:20px;">🎸 Minhas Tabs</h2>
+  <div id="menuContainer">
+  <button id="menuButton">☰</button>
+  <div id="menuDropdown" class="hidden">
+    <button onclick="abrirPesquisa()">🔍 Pesquisar música ou artista</button>
+    <button onclick="separarPorCapo()">🎚️ Separar por capo</button>
+    <button onclick="carregarTabs('AZ')">↩️ Mostrar por artista (A–Z)</button>
+    <button onclick="carregarTabs('ZA')">↪️ Mostrar por artista (Z–A)</button>
+  </div>
+</div>
+
+
+</header>
+
+<main style="padding:20px;">
+  <div id="tabsContainer"></div>
+</main>
+
+<script>
+/* ====================================
+   Menu e Funções Extras
+   ==================================== */
+const menuButton = document.getElementById('menuButton');
+const menuDropdown = document.getElementById('menuDropdown');
+const menuContainer = document.getElementById('menuContainer');
+
+menuButton.addEventListener('click', () => {
+  menuDropdown.classList.toggle('hidden');
+});
+
+window.addEventListener('click', (e) => {
+  if (!menuContainer.contains(e.target)) menuDropdown.classList.add('hidden');
+});
+
+/* --- Pesquisar música ou artista --- */
+function abrirPesquisa() {
+  const termo = prompt("Digite o nome da música ou artista:");
+  if (!termo) return;
+  const termoLower = termo.toLowerCase();
+  const tabsContainer = document.getElementById('tabsContainer');
+  const cards = tabsContainer.querySelectorAll('.track-card');
+  let encontrou = false;
+
+  cards.forEach(card => {
+    const texto = card.innerText.toLowerCase();
+    if (texto.includes(termoLower)) {
+      card.style.display = "";
+      encontrou = true;
+    } else {
+      card.style.display = "none";
+    }
+  });
+
+  if (!encontrou) alert("Nenhuma música ou artista encontrado com esse nome.");
+}
+
+/* --- Separar músicas por capo --- */
+function separarPorCapo() {
+  const tabsContainer = document.getElementById('tabsContainer');
+  tabsContainer.innerHTML = '';
+
+  const porCapo = {};
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key.startsWith('tab-meta-')) {
+      const id = key.replace('tab-meta-', '');
+      try {
+        const meta = JSON.parse(localStorage.getItem(key));
+        const capo = meta.usarCapo ? (meta.capoCasa || "—") : "Sem capo";
+        if (!porCapo[capo]) porCapo[capo] = [];
+        porCapo[capo].push({ id, ...meta });
+      } catch {}
+    }
+  }
+
+  const capoKeys = Object.keys(porCapo).sort((a, b) => {
+    if (a === "Sem capo") return -1;
+    if (b === "Sem capo") return 1;
+    return parseInt(a) - parseInt(b);
+  });
+
+  capoKeys.forEach(capo => {
+    const capoDiv = document.createElement('div');
+    capoDiv.innerHTML = `<h3 class="artist-subtitle">Capo: ${capo}</h3>`;
+    const tracksDiv = document.createElement('div');
+    porCapo[capo].forEach(meta => {
+      const row = document.createElement('div');
+      row.className = 'track-card';
+      row.innerHTML = `
+        <span>${meta.name}</span>
+        <p class="muted" style="margin:4px 0 0 0;font-size:0.9em;">
+          🎼 Afinação: ${meta.afinacao || "EADGBE"}${meta.usarCapo ? ` | Capo: ${meta.capoCasa}ª casa` : ""}
+        </p>
+        <div style="display:flex;gap:8px;">
+          <div class="tabs">
+            <a href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(meta.name)}" target="_blank">Ultimate Guitar</a>
+            <a href="#" onclick="abrirTabPersonalizada('${meta.id}','${meta.name}','${meta.artist}');return false;">Tab personalizada</a>
+          </div>
+          <button onclick="this.previousElementSibling.style.display=this.previousElementSibling.style.display==='flex'?'none':'flex'">Ver Tabs</button>
+          <button class="btn-play" onclick="playTab('${meta.name}','${meta.artist}')">▶ Play</button>
+          <button class="btn-remove" onclick="removerTab('${meta.id}','${meta.name}')">🗑️ Remover</button>
+
+
+        </div>
+      `;
+      tracksDiv.appendChild(row);
+    });
+    capoDiv.appendChild(tracksDiv);
+    tabsContainer.appendChild(capoDiv);
+  });
+}
+
+/* --- Recarregar lista (A–Z ou Z–A) --- */
+function carregarTabs(ordem = 'AZ') {
+  const tabsContainer = document.getElementById('tabsContainer');
+  tabsContainer.innerHTML = '';
+
+  const metas = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key.startsWith('tab-meta-')) {
+      const id = key.replace('tab-meta-', '');
+      try {
+        metas[id] = JSON.parse(localStorage.getItem(key));
+      } catch {}
+    }
+  }
+
+  if (Object.keys(metas).length === 0) {
+    tabsContainer.innerHTML = '<p class="muted">Nenhuma tab salva ainda.</p>';
+    return;
+  }
+
+  const grupos = {};
+  for (const id in metas) {
+    const { artist, name } = metas[id];
+    const artista = artist || 'Desconhecido';
+    if (!grupos[artista]) grupos[artista] = [];
+    grupos[artista].push({ id, name });
+  }
+
+  let artistasOrdenados = Object.keys(grupos).sort((a, b) => a.localeCompare(b));
+  if (ordem === 'ZA') artistasOrdenados.reverse();
+
+  artistasOrdenados.forEach(artista => {
+    const artistaDiv = document.createElement('div');
+    artistaDiv.innerHTML = `<h3 class="artist-subtitle">${artista}</h3>`;
+
+    const tracksOrdenadas = grupos[artista].sort((a, b) => a.name.localeCompare(b.name));
+
+    const tracksDiv = document.createElement('div');
+    tracksOrdenadas.forEach(tab => {
+      const meta = metas[tab.id];
+      const afinacao = `🎼 Afinação: ${meta?.afinacao && meta.afinacao.trim() !== "" ? meta.afinacao : "EADGBE"}`;
+      const capo = meta?.usarCapo ? `Capo: ${meta.capoCasa}ª casa` : "";
+      const detalhes = `<p class="muted" style="margin:4px 0 0 0;font-size:0.9em;">${[afinacao, capo].filter(Boolean).join(" | ")}</p>`;
+
+      const row = document.createElement('div');
+      row.className = 'track-card';
+      row.innerHTML = `
+       <span>${tab.name}</span>
+       ${detalhes}
+      <div style="display:flex;gap:8px;">
+        <div class="tabs">
+             <a href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(tab.name)}" target="_blank">Ultimate Guitar</a>
+             <a href="#" onclick="abrirTabPersonalizada('${tab.id}','${tab.name}','${artista}');return false;">Tab personalizada</a>
+        </div>
+        <button onclick="this.previousElementSibling.style.display=this.previousElementSibling.style.display==='flex'?'none':'flex'">Ver Tabs</button>
+        <button class="btn-play" onclick="playTab('${tab.name}','${artista}')">▶ Play</button>
+        <button class="btn-remove" onclick="removerTab('${tab.id}','${tab.name}')">🗑️ Remover</button>
+      </div>
+`;
+
+      tracksDiv.appendChild(row);
+    });
+
+    artistaDiv.appendChild(tracksDiv);
+    tabsContainer.appendChild(artistaDiv);
+  });
+}
+
+/* --- Funções auxiliares globais --- */
+function abrirTabPersonalizada(id, name, artist) {
+  const url = `/editor?track=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&artist=${encodeURIComponent(artist)}`;
+  window.location.href = url;
+}
+
+function playTab(name, artist) {
+  const url = `https://yewtu.be/watch?v=${encodeURIComponent(name + ' ' + artist)}`;
+  const player = window.open(url, '_blank');
+  if (!player) alert('Permita pop-ups para tocar a música.');
+}
+/* --- Remover Tab --- */
+function removerTab(id, name) {
+  const confirmar = confirm(`Tem certeza que deseja remover "${name}"?`);
+  if (!confirmar) return;
+
+  // Remove tab e metadados
+  localStorage.removeItem(`tab-${id}`);
+  localStorage.removeItem(`tab-meta-${id}`);
+
+  // Atualiza a lista sem recarregar
+  carregarTabs();
+}
+
+/* Inicialização padrão */
+carregarTabs();
+</script>
+</body>
+</html>
