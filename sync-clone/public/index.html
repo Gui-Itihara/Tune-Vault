@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Sync Web Queue</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app-container">
+    <!-- Fila à esquerda -->
+    <aside id="queue-container">
+        <h2>Fila de vídeos</h2>
+        <ul id="queue"></ul>
+        <button id="btnAddVideo">➕ Adicionar vídeo</button>
+    </aside>
+
+    <!-- Player central -->
+    <main id="player-container">
+        <!-- Miniatura e título do vídeo atual -->
+        <div id="current-video">
+            <img id="current-thumbnail" src="" alt="Vídeo atual">
+            <h3 id="current-title"></h3>
+        </div>
+
+        <!-- Player (Invidious iframe) -->
+        <iframe 
+            id="player"
+            width="640" 
+            height="360" 
+            frameborder="0" 
+            allowfullscreen>
+        </iframe>
+
+        <!-- Controles -->
+        <div id="player-controls">
+            <button id="prev">⏮️</button>
+            <button id="play">▶️</button>
+            <button id="pause">⏸️</button>
+            <button id="next">⏭️</button>
+        </div>
+    </main>
+</div>
+
+<!-- Modal de busca -->
+<div id="search-modal">
+    <div id="search-box">
+        <input id="search" placeholder="Buscar vídeo...">
+        <button id="btnSearch">Buscar</button>
+        <button id="close-search">✖</button>
+    </div>
+    <ul id="results"></ul>
+</div>
+
+<!-- Script principal -->
+<script src="app.js"></script>
+</body>
+</html>
