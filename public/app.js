@@ -705,15 +705,111 @@ const floatingPlayer = document.getElementById('floating-player');
 const playerThumb = document.getElementById('player-thumb');
 const playerTitle = document.getElementById('player-track-title');
 const playerContainer = document.getElementById('player-iframe-container');
+// Player oficial do YouTube, com a mesma busca da Sync Station.
+let ytReady = null, ytPlayer = null, playRequest = 0, candidates = [];
+
+function loadYouTubeApi(){
+  if(ytReady) return ytReady;
+  ytReady = new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = resolve;
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.onerror = () => { ytReady = null; script.remove(); reject(new Error('Não foi possível carregar o player do YouTube.')); };
+    document.head.appendChild(script);
+  });
+  return ytReady;
+}
+
+function playerStatus(text){
+  let el = document.getElementById('player-status');
+  if(!el){
+    el = document.createElement('p'); el.id = 'player-status'; el.setAttribute('role','status');
+    playerContainer.after(el);
+  }
+  el.textContent = text;
+}
+
+// Vídeo bloqueado fora do YouTube: tenta o próximo resultado.
+function playNextCandidate(){
+  const video = candidates.shift();
+  if(!video) return playerStatus('Nenhum vídeo desta música pode ser tocado aqui.');
+  playerStatus('');
+  ytPlayer.loadVideoById(video.id);
+}
+
+function showVideo(){
+  if(ytPlayer) return playNextCandidate();
+  const target = document.createElement('div');
+  playerContainer.replaceChildren(target);
+  const first = candidates.shift();
+  ytPlayer = new YT.Player(target, {
+    width: '100%', height: '200', videoId: first.id,
+    playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+    events: { onError: () => playNextCandidate() },
+  });
+}
+
+// Vídeo escolhido pelo usuário para cada música (salvo no navegador).
+let currentTrack = null;
+const linkInput = document.getElementById('player-link');
+const linkClear = document.getElementById('player-link-clear');
+const choiceKey = track => `yt-choice-${track.id}`;
+
+document.getElementById('player-link-save').onclick = () => {
+  if(!currentTrack) return;
+  const id = youtubeIdFromLink(linkInput.value.trim());
+  if(!id) return playerStatus('Esse não parece um link de vídeo do YouTube.');
+  localStorage.setItem(choiceKey(currentTrack), id);
+  linkInput.value = '';
+  playSingleTrack(currentTrack, currentIndex);
+};
+linkInput.addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('player-link-save').click(); });
+linkClear.onclick = () => {
+  localStorage.removeItem(choiceKey(currentTrack));
+  playSingleTrack(currentTrack, currentIndex);
+};
+
+async function findVideos(track){
+  const saved = localStorage.getItem(choiceKey(track));
+  if(saved) return [{ id: saved }];
+  const query = `${track.artists?.[0]?.name || ''} ${track.name}`.trim().slice(0, 200);
+  const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+  const data = await res.json();
+  if(!res.ok) throw new Error(`${data.error || 'Não foi possível buscar o vídeo.'}. Você pode colar o link abaixo.`);
+  return data.items.slice(0, 3);
+}
+
 async function playSingleTrack(track, index){
+  const request = ++playRequest;
   floatingPlayer.style.display = 'flex';
   currentIndex = index;
+  currentTrack = track;
+  linkInput.value = '';
+  linkClear.hidden = !localStorage.getItem(choiceKey(track));
   playerTitle.textContent = track.name;
   playerThumb.src = track.album?.images?.[0]?.url || PLACEHOLDER;
-  const ytUrl = `https://yewtu.be/watch?v=${encodeURIComponent(track.name + ' ' + track.artists[0].name)}`;
-  playerContainer.innerHTML = `<iframe width="100%" height="180" src="${ytUrl}" frameborder="0" allowfullscreen></iframe>`;
+  closeVideo();
+  playerStatus('Procurando o vídeo…');
+  try{
+    const videos = await findVideos(track);
+    await loadYouTubeApi();
+    // O usuário já clicou em outra música ou fechou o player.
+    if(request !== playRequest) return;
+    candidates = videos;
+    if(!candidates.length) return playerStatus('Nenhum vídeo encontrado.');
+    playerStatus('');
+    showVideo();
+  }catch(e){
+    if(request === playRequest) playerStatus(e.message);
+  }
 }
-document.getElementById('player-close').onclick = ()=>{ floatingPlayer.style.display='none'; playerContainer.innerHTML=''; };
+function closeVideo(){
+  candidates = [];
+  ytPlayer?.destroy?.();
+  ytPlayer = null;
+  playerContainer.replaceChildren();
+}
+document.getElementById('player-close').onclick = ()=>{ playRequest++; floatingPlayer.style.display='none'; closeVideo(); };
 
 /* ---------------------------
    Perfil & Avatar upload/drag-drop handling

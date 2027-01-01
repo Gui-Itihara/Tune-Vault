@@ -1,0 +1,245 @@
+diff --git a/public/app.js b/public/app.js
+index 54fa771..615e52b 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -749,23 +749,53 @@ function showVideo(){
+   });
+ }
+ 
++// Vídeo escolhido pelo usuário para cada música (salvo no navegador).
++let currentTrack = null;
++const linkInput = document.getElementById('player-link');
++const linkClear = document.getElementById('player-link-clear');
++const choiceKey = track => `yt-choice-${track.id}`;
++
++document.getElementById('player-link-save').onclick = () => {
++  if(!currentTrack) return;
++  const id = youtubeIdFromLink(linkInput.value.trim());
++  if(!id) return playerStatus('Esse não parece um link de vídeo do YouTube.');
++  localStorage.setItem(choiceKey(currentTrack), id);
++  linkInput.value = '';
++  playSingleTrack(currentTrack, currentIndex);
++};
++linkInput.addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('player-link-save').click(); });
++linkClear.onclick = () => {
++  localStorage.removeItem(choiceKey(currentTrack));
++  playSingleTrack(currentTrack, currentIndex);
++};
++
++async function findVideos(track){
++  const saved = localStorage.getItem(choiceKey(track));
++  if(saved) return [{ id: saved }];
++  const query = `${track.artists?.[0]?.name || ''} ${track.name}`.trim().slice(0, 200);
++  const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
++  const data = await res.json();
++  if(!res.ok) throw new Error(`${data.error || 'Não foi possível buscar o vídeo.'}. Você pode colar o link abaixo.`);
++  return data.items.slice(0, 3);
++}
++
+ async function playSingleTrack(track, index){
+   const request = ++playRequest;
+   floatingPlayer.style.display = 'flex';
+   currentIndex = index;
++  currentTrack = track;
++  linkInput.value = '';
++  linkClear.hidden = !localStorage.getItem(choiceKey(track));
+   playerTitle.textContent = track.name;
+   playerThumb.src = track.album?.images?.[0]?.url || PLACEHOLDER;
+   closeVideo();
+   playerStatus('Procurando o vídeo…');
+   try{
+-    const query = `${track.artists?.[0]?.name || ''} ${track.name}`.trim().slice(0, 200);
+-    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+-    const data = await res.json();
+-    if(!res.ok) throw new Error(data.error || 'Não foi possível buscar o vídeo.');
++    const videos = await findVideos(track);
+     await loadYouTubeApi();
+     // O usuário já clicou em outra música ou fechou o player.
+     if(request !== playRequest) return;
+-    candidates = data.items.slice(0, 3);
++    candidates = videos;
+     if(!candidates.length) return playerStatus('Nenhum vídeo encontrado.');
+     playerStatus('');
+     showVideo();
+diff --git a/public/index.html b/public/index.html
+index 222c27b..65d373a 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -163,9 +163,15 @@
+     <button id="player-close" class="btn-ghost">✖</button>
+   </div>
+   <div id="player-iframe-container"></div>
++  <div style="display:flex;gap:6px;padding:8px">
++    <input id="player-link" placeholder="Colar link do YouTube" aria-label="Link do YouTube para esta música" style="flex:1;min-width:0">
++    <button id="player-link-save" class="btn-ghost">Usar</button>
++    <button id="player-link-clear" class="btn-ghost" hidden>Esquecer</button>
++  </div>
+ </div>
+ 
+ <footer style="text-align:center;font-size:12px;opacity:.6;padding:16px">Dados: <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> · Capas: <a href="https://coverartarchive.org" target="_blank" rel="noopener">Cover Art Archive</a></footer>
++<script src="youtube-link.js"></script>
+ <script src="app.js"></script>
+ </body>
+ </html>
+diff --git a/public/sync-station.html b/public/sync-station.html
+index ac1e591..dc92977 100644
+--- a/public/sync-station.html
++++ b/public/sync-station.html
+@@ -42,7 +42,7 @@
+ <!-- Modal de busca -->
+ <div id="search-modal">
+     <div id="search-box">
+-        <input id="search" placeholder="Buscar vídeo...">
++        <input id="search" placeholder="Buscar vídeo ou colar link...">
+         <button id="btnSearch">Buscar</button>
+         <button id="close-search">✖</button>
+     </div>
+@@ -50,6 +50,7 @@
+ </div>
+ 
+ <!-- Script principal -->
++<script src="youtube-link.js"></script>
+ <script src="sync-station.js"></script>
+ </body>
+ </html>
+diff --git a/public/sync-station.js b/public/sync-station.js
+index 446f6a7..a07862e 100644
+--- a/public/sync-station.js
++++ b/public/sync-station.js
+@@ -147,10 +147,32 @@ prevBtn.addEventListener('click', playPrev);
+ btnAddVideo.addEventListener('click', () => { searchModal.classList.add('show'); searchInput.focus(); });
+ closeSearch.addEventListener('click', () => searchModal.classList.remove('show'));
+ 
++function addToQueue(video) {
++  queue.push(video);
++  updateQueue();
++  searchModal.classList.remove('show');
++  if (currentIndex === -1) playVideo(queue.length - 1);
++}
++
++// Link colado: não usa a busca. O título vem do oEmbed, que não gasta cota.
++async function addLink(id) {
++  searchInput.value = '';
++  results.textContent = 'Adicionando…';
++  let title = `Vídeo do YouTube (${id})`;
++  try {
++    const res = await fetch(`/api/youtube/title?id=${id}`);
++    if (res.ok) title = (await res.json()).title;
++  } catch (e) { /* sem título: adiciona mesmo assim */ }
++  results.textContent = '';
++  addToQueue({ id, title, thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` });
++}
++
+ // ================= Busca (a chave fica no servidor) =================
+ async function search() {
+   const query = searchInput.value.trim();
+   if (!query) return;
++  const linkId = youtubeIdFromLink(query);
++  if (linkId) return addLink(linkId);
+   results.textContent = 'Pesquisando…';
+   try {
+     const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+@@ -165,12 +187,7 @@ async function search() {
+       title.textContent = video.title;
+       const add = document.createElement('button');
+       add.textContent = 'Add';
+-      add.addEventListener('click', () => {
+-        queue.push(video);
+-        updateQueue();
+-        searchModal.classList.remove('show');
+-        if (currentIndex === -1) playVideo(queue.length - 1);
+-      });
++      add.addEventListener('click', () => addToQueue(video));
+       li.append(img, title, add);
+       results.appendChild(li);
+     });
+diff --git a/public/youtube-link.js b/public/youtube-link.js
+new file mode 100644
+index 0000000..3777479
+--- /dev/null
++++ b/public/youtube-link.js
+@@ -0,0 +1,14 @@
++// Links do YouTube colados pelo usuário: não gastam a cota de busca.
++function youtubeIdFromLink(text){
++  let url;
++  try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch (e) { return null; }
++  const host = url.hostname.replace(/^(www|m|music)\./, '');
++  let id = null;
++  if (host === 'youtu.be') id = url.pathname.split('/')[1];
++  else if (host === 'youtube.com') {
++    id = url.pathname === '/watch' ? url.searchParams.get('v')
++      : url.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1];
++  }
++  return /^[\w-]{11}$/.test(id || '') ? id : null;
++}
++if (typeof module !== 'undefined') module.exports = { youtubeIdFromLink };
+diff --git a/server.js b/server.js
+index ec5c887..ab104c5 100644
+--- a/server.js
++++ b/server.js
+@@ -4,7 +4,7 @@ const cors = require('cors');
+ const path = require('path');
+ const { fromEnv } = require('./src/catalog');
+ const { catalogRouter } = require('./src/catalog/routes');
+-const { youtubeSearch } = require('./src/youtube');
++const { youtubeSearch, youtubeTitle } = require('./src/youtube');
+ const app = express();
+ const PORT = Number(process.env.PORT) || 3008;
+ 
+@@ -64,6 +64,8 @@ app.use('/api/catalog', rateLimit({ windowMs: 60 * 1000, max: 60 }), catalogRout
+ app.get('/api/youtube/search', rateLimit({ windowMs: 60 * 1000, max: 10 }),
+   youtubeSearch(process.env.YOUTUBE_API_KEY));
+ 
++app.get('/api/youtube/title', rateLimit({ windowMs: 60 * 1000, max: 30 }), youtubeTitle());
++
+ // ===== Proxy para Yewtu.be =====
+ app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req, res) => {
+   try {
+diff --git a/src/youtube.js b/src/youtube.js
+index a64978d..55b3780 100644
+--- a/src/youtube.js
++++ b/src/youtube.js
+@@ -45,4 +45,22 @@ function youtubeSearch(apiKey, { fetchImpl = fetch, cache } = {}) {
+   };
+ }
+ 
+-module.exports = { youtubeSearch };
++/** Título de um vídeo via oEmbed: público, sem chave e fora da cota. */
++function youtubeTitle({ fetchImpl = fetch } = {}) {
++  return async (req, res) => {
++    const id = String(req.query.id || '');
++    if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'Vídeo inválido' });
++    try {
++      const url = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
++      const reply = await fetchImpl(`https://www.youtube.com/oembed?url=${url}&format=json`, {
++        signal: AbortSignal.timeout(8000),
++      });
++      if (!reply.ok) return res.status(404).json({ error: 'Título indisponível' });
++      res.json({ title: (await reply.json()).title });
++    } catch (err) {
++      res.status(502).json({ error: 'Título indisponível' });
++    }
++  };
++}
++
++module.exports = { youtubeSearch, youtubeTitle };
+diff --git a/test/youtube.test.js b/test/youtube.test.js
+index b83d726..3e079db 100644
+--- a/test/youtube.test.js
++++ b/test/youtube.test.js
+@@ -26,3 +26,15 @@ test('Sync Station: chave só no cabeçalho, títulos decodificados, cache e cot
+   const full = async () => ({ ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'quotaExceeded' }] } }) });
+   assert.strictEqual((await call(youtubeSearch('k', { fetchImpl: full, cache: createCache() }), 'x')).code, 429);
+ });
++
++test('links colados: aceita os formatos do YouTube e rejeita o resto', () => {
++  const { youtubeIdFromLink } = require('../public/youtube-link');
++  const id = 'dQw4w9WgXcQ';
++  for (const link of [`https://youtu.be/${id}?t=3`, `www.youtube.com/watch?v=${id}&list=x`,
++    `https://music.youtube.com/watch?v=${id}`, `https://youtube.com/shorts/${id}`]) {
++    assert.strictEqual(youtubeIdFromLink(link), id, link);
++  }
++  for (const bad of ['radiohead creep', `https://evil.com/watch?v=${id}`, 'https://youtu.be/curto', '']) {
++    assert.strictEqual(youtubeIdFromLink(bad), null, bad);
++  }
++});

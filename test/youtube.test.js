@@ -26,3 +26,15 @@ test('Sync Station: chave só no cabeçalho, títulos decodificados, cache e cot
   const full = async () => ({ ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'quotaExceeded' }] } }) });
   assert.strictEqual((await call(youtubeSearch('k', { fetchImpl: full, cache: createCache() }), 'x')).code, 429);
 });
+
+test('links colados: aceita os formatos do YouTube e rejeita o resto', () => {
+  const { youtubeIdFromLink } = require('../public/youtube-link');
+  const id = 'dQw4w9WgXcQ';
+  for (const link of [`https://youtu.be/${id}?t=3`, `www.youtube.com/watch?v=${id}&list=x`,
+    `https://music.youtube.com/watch?v=${id}`, `https://youtube.com/shorts/${id}`]) {
+    assert.strictEqual(youtubeIdFromLink(link), id, link);
+  }
+  for (const bad of ['radiohead creep', `https://evil.com/watch?v=${id}`, 'https://youtu.be/curto', '']) {
+    assert.strictEqual(youtubeIdFromLink(bad), null, bad);
+  }
+});

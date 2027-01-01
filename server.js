@@ -4,7 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const { fromEnv } = require('./src/catalog');
 const { catalogRouter } = require('./src/catalog/routes');
-const { youtubeSearch } = require('./src/youtube');
+const { youtubeSearch, youtubeTitle } = require('./src/youtube');
 const app = express();
 const PORT = Number(process.env.PORT) || 3008;
 
@@ -63,6 +63,8 @@ app.use('/api/catalog', rateLimit({ windowMs: 60 * 1000, max: 60 }), catalogRout
 // ===== Busca de vídeos da Sync Station =====
 app.get('/api/youtube/search', rateLimit({ windowMs: 60 * 1000, max: 10 }),
   youtubeSearch(process.env.YOUTUBE_API_KEY));
+
+app.get('/api/youtube/title', rateLimit({ windowMs: 60 * 1000, max: 30 }), youtubeTitle());
 
 // ===== Proxy para Yewtu.be =====
 app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req, res) => {

@@ -147,10 +147,32 @@ prevBtn.addEventListener('click', playPrev);
 btnAddVideo.addEventListener('click', () => { searchModal.classList.add('show'); searchInput.focus(); });
 closeSearch.addEventListener('click', () => searchModal.classList.remove('show'));
 
+function addToQueue(video) {
+  queue.push(video);
+  updateQueue();
+  searchModal.classList.remove('show');
+  if (currentIndex === -1) playVideo(queue.length - 1);
+}
+
+// Link colado: não usa a busca. O título vem do oEmbed, que não gasta cota.
+async function addLink(id) {
+  searchInput.value = '';
+  results.textContent = 'Adicionando…';
+  let title = `Vídeo do YouTube (${id})`;
+  try {
+    const res = await fetch(`/api/youtube/title?id=${id}`);
+    if (res.ok) title = (await res.json()).title;
+  } catch (e) { /* sem título: adiciona mesmo assim */ }
+  results.textContent = '';
+  addToQueue({ id, title, thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` });
+}
+
 // ================= Busca (a chave fica no servidor) =================
 async function search() {
   const query = searchInput.value.trim();
   if (!query) return;
+  const linkId = youtubeIdFromLink(query);
+  if (linkId) return addLink(linkId);
   results.textContent = 'Pesquisando…';
   try {
     const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
@@ -165,12 +187,7 @@ async function search() {
       title.textContent = video.title;
       const add = document.createElement('button');
       add.textContent = 'Add';
-      add.addEventListener('click', () => {
-        queue.push(video);
-        updateQueue();
-        searchModal.classList.remove('show');
-        if (currentIndex === -1) playVideo(queue.length - 1);
-      });
+      add.addEventListener('click', () => addToQueue(video));
       li.append(img, title, add);
       results.appendChild(li);
     });
