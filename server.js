@@ -1,9 +1,9 @@
 require('dotenv').config();
 const express = require('express');
-const fetch = require('node-fetch');
-const { AbortController } = global;
 const cors = require('cors');
 const path = require('path');
+const { fromEnv } = require('./src/catalog');
+const { catalogRouter } = require('./src/catalog/routes');
 const app = express();
 const PORT = Number(process.env.PORT) || 3008;
 
@@ -13,9 +13,6 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .filter(Boolean);
 const DEFAULT_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 const EFFECTIVE_ORIGINS = ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS : DEFAULT_ORIGINS;
-const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
-const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
-const API_KEY = process.env.API_KEY;
 
 app.use(
   cors({
@@ -27,7 +24,7 @@ app.use(
   })
 );
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 function rateLimit({ windowMs, max }) {
   const hits = new Map();
@@ -59,62 +56,8 @@ async function readResponseTextWithLimit(res, maxBytes) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-// ===== Token Spotify (cache em memória, uso interno do servidor) =====
-let spotifyServerToken = null;
-let spotifyServerTokenExpiresAt = 0;
-
-async function getServerSpotifyToken() {
-  if (spotifyServerToken && Date.now() < spotifyServerTokenExpiresAt) {
-    return spotifyServerToken;
-  }
-  if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) return null;
-
-  const resp = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization:
-        'Basic ' + Buffer.from(SPOTIFY_CLIENT_ID + ':' + SPOTIFY_CLIENT_SECRET).toString('base64'),
-    },
-    body: 'grant_type=client_credentials',
-  });
-  if (!resp.ok) return null;
-  const data = await resp.json();
-  spotifyServerToken = data.access_token;
-  spotifyServerTokenExpiresAt = Date.now() + (Number(data.expires_in) || 3600) * 1000 - 30000;
-  return spotifyServerToken;
-}
-
-// ===== Proxy para a Web API do Spotify (evita CORS/expor credenciais no navegador) =====
-app.get(
-  '/api/spotify/*',
-  rateLimit({ windowMs: 60 * 1000, max: 60 }),
-  async (req, res) => {
-    try {
-      const token = await getServerSpotifyToken();
-      if (!token) return res.status(500).send('Spotify auth failed');
-
-      const spotifyPath = req.params[0];
-      const queryIndex = req.originalUrl.indexOf('?');
-      const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
-      const url = `https://api.spotify.com/v1/${spotifyPath}${qs}`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      const text = await readResponseTextWithLimit(response, 2 * 1024 * 1024);
-      res.status(response.status).type('application/json').send(text);
-    } catch (err) {
-      console.error(err);
-      res.status(500).send('Erro no proxy Spotify');
-    }
-  }
-);
+// ===== Catálogo musical (MusicBrainz + complementos) =====
+app.use('/api/catalog', rateLimit({ windowMs: 60 * 1000, max: 60 }), catalogRouter(fromEnv()));
 
 // ===== Proxy para Yewtu.be =====
 app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req, res) => {
@@ -133,34 +76,6 @@ app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req
   } catch (err) {
     console.error(err);
     res.status(500).send('Erro no proxy YewTube');
-  }
-});
-
-// ===== Proxy para Token Spotify =====
-app.get('/spotify-token', rateLimit({ windowMs: 10 * 60 * 1000, max: 30 }), async (req, res) => {
-  if (!API_KEY) return res.status(500).send('Server not configured');
-  if (req.get('x-api-key') !== API_KEY) return res.status(401).send('Unauthorized');
-  if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) {
-    return res.status(500).send('Spotify credentials missing');
-  }
-
-  try {
-    const tokenResp = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization:
-          'Basic ' +
-          Buffer.from(SPOTIFY_CLIENT_ID + ':' + SPOTIFY_CLIENT_SECRET).toString('base64'),
-      },
-      body: 'grant_type=client_credentials',
-    });
-
-    const data = await tokenResp.json();
-    res.json(data);
-  } catch (err) {
-    console.error(err);
-    res.status(500).send('Erro ao obter token Spotify');
   }
 });
 
