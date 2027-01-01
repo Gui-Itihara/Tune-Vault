@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const { fromEnv } = require('./src/catalog');
 const { catalogRouter } = require('./src/catalog/routes');
+const { youtubeSearch } = require('./src/youtube');
 const app = express();
 const PORT = Number(process.env.PORT) || 3008;
 
@@ -59,6 +60,10 @@ async function readResponseTextWithLimit(res, maxBytes) {
 // ===== Catálogo musical (MusicBrainz + complementos) =====
 app.use('/api/catalog', rateLimit({ windowMs: 60 * 1000, max: 60 }), catalogRouter(fromEnv()));
 
+// ===== Busca de vídeos da Sync Station =====
+app.get('/api/youtube/search', rateLimit({ windowMs: 60 * 1000, max: 10 }),
+  youtubeSearch(process.env.YOUTUBE_API_KEY));
+
 // ===== Proxy para Yewtu.be =====
 app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req, res) => {
   try {
@@ -77,6 +82,10 @@ app.get('/yewtube', rateLimit({ windowMs: 10 * 60 * 1000, max: 60 }), async (req
     console.error(err);
     res.status(500).send('Erro no proxy YewTube');
   }
+});
+
+app.get('/sync-station', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'sync-station.html'));
 });
 
 // ===== NOVA ROTA PARA O EDITOR DE TABS =====

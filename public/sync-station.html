@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Sync Station - TuneVault</title>
+<link rel="stylesheet" href="sync-station.css">
+</head>
+<body>
+
+<nav id="station-nav"><a href="/">⬅ TuneVault</a><span>Sync Station</span></nav>
+
+<div id="app-container">
+    <!-- Fila à esquerda -->
+    <aside id="queue-container">
+        <h2>Fila de vídeos</h2>
+        <ul id="queue"></ul>
+        <button id="btnAddVideo">➕ Adicionar vídeo</button>
+    </aside>
+
+    <!-- Player central -->
+    <main id="player-container">
+        <!-- Miniatura e título do vídeo atual -->
+        <div id="current-video">
+            <img id="current-thumbnail" alt="">
+            <h3 id="current-title"></h3>
+        </div>
+
+        <!-- Player oficial do YouTube -->
+        <div id="player-box"><div id="player"></div></div>
+        <p id="status" role="status"></p>
+
+        <!-- Controles -->
+        <div id="player-controls">
+            <button id="prev">⏮️</button>
+            <button id="play">▶️</button>
+            <button id="pause">⏸️</button>
+            <button id="next">⏭️</button>
+        </div>
+    </main>
+</div>
+
+<!-- Modal de busca -->
+<div id="search-modal">
+    <div id="search-box">
+        <input id="search" placeholder="Buscar vídeo...">
+        <button id="btnSearch">Buscar</button>
+        <button id="close-search">✖</button>
+    </div>
+    <ul id="results"></ul>
+</div>
+
+<!-- Script principal -->
+<script src="sync-station.js"></script>
+</body>
+</html>

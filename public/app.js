@@ -30,6 +30,7 @@ async function init(){
       if(action === 'Home') openHome();
       else if(action === 'Perfil') openProfilePage();
       else if(action === 'Meus Álbuns') openMyAlbumsPage();
+      else if(action === 'Sync Station') window.location.href = '/sync-station';
       else if(action === 'Minhas Tabs') {
         window.location.href = '/minhas-tabs';
       }
