@@ -1,0 +1,172 @@
+diff --git a/public/app.js b/public/app.js
+index 615e52b..1bb4f67 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -457,6 +457,18 @@ async function openAlbum(albumId, push=true, edition=''){
+   top.appendChild(img);
+   top.appendChild(info);
+   div.appendChild(top);
++  const albumTracks = album.tracks.items || [];
++  if(albumTracks.length){
++    const actions = document.createElement('div');
++    actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px';
++    [['▶ Tocar em ordem', false], ['🔀 Ordem aleatória', true]].forEach(([label, shuffle]) => {
++      const button = document.createElement('button');
++      button.textContent = label;
++      button.onclick = () => playQueue(albumTracks, shuffle);
++      actions.appendChild(button);
++    });
++    info.appendChild(actions);
++  }
+   // faixas
+   const tracksDiv = document.createElement('div');
+   (album.tracks.items||[]).forEach((t,i)=>{
+@@ -706,7 +718,7 @@ const playerThumb = document.getElementById('player-thumb');
+ const playerTitle = document.getElementById('player-track-title');
+ const playerContainer = document.getElementById('player-iframe-container');
+ // Player oficial do YouTube, com a mesma busca da Sync Station.
+-let ytReady = null, ytPlayer = null, playRequest = 0, candidates = [];
++let ytReady = null, ytPlayer = null, ytPlayerReady = false, playRequest = 0, candidates = [];
+ 
+ function loadYouTubeApi(){
+   if(ytReady) return ytReady;
+@@ -732,20 +744,26 @@ function playerStatus(text){
+ // Vídeo bloqueado fora do YouTube: tenta o próximo resultado.
+ function playNextCandidate(){
+   const video = candidates.shift();
+-  if(!video) return playerStatus('Nenhum vídeo desta música pode ser tocado aqui.');
++  if(!video) return skipTrack('Nenhum vídeo desta música pode ser tocado aqui.');
+   playerStatus('');
+   ytPlayer.loadVideoById(video.id);
+ }
+ 
+ function showVideo(){
+-  if(ytPlayer) return playNextCandidate();
++  // Reaproveita o player entre faixas (o navegador permite continuar tocando em segundo plano).
++  if(ytPlayer && ytPlayerReady) return playNextCandidate();
++  closeVideo(true);
+   const target = document.createElement('div');
+   playerContainer.replaceChildren(target);
+   const first = candidates.shift();
+   ytPlayer = new YT.Player(target, {
+     width: '100%', height: '200', videoId: first.id,
+     playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+-    events: { onError: () => playNextCandidate() },
++    events: {
++      onReady: () => { ytPlayerReady = true; },
++      onError: () => playNextCandidate(),
++      onStateChange: e => { if(e.data === 0) playAt(currentIndex + 1); }, // 0 = terminou
++    },
+   });
+ }
+ 
+@@ -761,12 +779,12 @@ document.getElementById('player-link-save').onclick = () => {
+   if(!id) return playerStatus('Esse não parece um link de vídeo do YouTube.');
+   localStorage.setItem(choiceKey(currentTrack), id);
+   linkInput.value = '';
+-  playSingleTrack(currentTrack, currentIndex);
++  playTrack(currentTrack);
+ };
+ linkInput.addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('player-link-save').click(); });
+ linkClear.onclick = () => {
+   localStorage.removeItem(choiceKey(currentTrack));
+-  playSingleTrack(currentTrack, currentIndex);
++  playTrack(currentTrack);
+ };
+ 
+ async function findVideos(track){
+@@ -779,16 +797,53 @@ async function findVideos(track){
+   return data.items.slice(0, 3);
+ }
+ 
+-async function playSingleTrack(track, index){
++// Fila do álbum. Cada vídeo só é procurado quando a faixa vai tocar, para poupar a cota.
++const prevButton = document.getElementById('player-prev');
++const nextButton = document.getElementById('player-next');
++
++function playAt(index){
++  if(index < 0 || index >= queue.length) return;
++  currentIndex = index;
++  playTrack(queue[index]);
++}
++function playQueue(tracks, shuffle){
++  queue = [...tracks];
++  if(shuffle){
++    // Fisher-Yates
++    for(let i = queue.length - 1; i > 0; i--){
++      const j = Math.floor(Math.random() * (i + 1));
++      [queue[i], queue[j]] = [queue[j], queue[i]];
++    }
++  }
++  playAt(0);
++}
++function playSingleTrack(track){
++  queue = [track];
++  playAt(0);
++}
++function skipTrack(message){
++  playerStatus(message);
++  const request = playRequest;
++  if(currentIndex + 1 < queue.length) setTimeout(() => { if(request === playRequest) playAt(currentIndex + 1); }, 2000);
++}
++prevButton.onclick = () => playAt(currentIndex - 1);
++nextButton.onclick = () => playAt(currentIndex + 1);
++
++async function playTrack(track){
+   const request = ++playRequest;
+   floatingPlayer.style.display = 'flex';
+-  currentIndex = index;
++  document.getElementById('player-queue').hidden = queue.length < 2;
++  document.getElementById('player-position').textContent = `Faixa ${currentIndex + 1} de ${queue.length}`;
++  prevButton.disabled = currentIndex === 0;
++  nextButton.disabled = currentIndex === queue.length - 1;
+   currentTrack = track;
+   linkInput.value = '';
+   linkClear.hidden = !localStorage.getItem(choiceKey(track));
+   playerTitle.textContent = track.name;
+   playerThumb.src = track.album?.images?.[0]?.url || PLACEHOLDER;
+-  closeVideo();
++  candidates = [];
++  if(ytPlayerReady) ytPlayer.stopVideo();
++  else closeVideo();
+   playerStatus('Procurando o vídeo…');
+   try{
+     const videos = await findVideos(track);
+@@ -796,17 +851,18 @@ async function playSingleTrack(track, index){
+     // O usuário já clicou em outra música ou fechou o player.
+     if(request !== playRequest) return;
+     candidates = videos;
+-    if(!candidates.length) return playerStatus('Nenhum vídeo encontrado.');
++    if(!candidates.length) return skipTrack('Nenhum vídeo encontrado.');
+     playerStatus('');
+     showVideo();
+   }catch(e){
+     if(request === playRequest) playerStatus(e.message);
+   }
+ }
+-function closeVideo(){
+-  candidates = [];
++function closeVideo(keepCandidates){
++  if(!keepCandidates) candidates = [];
+   ytPlayer?.destroy?.();
+   ytPlayer = null;
++  ytPlayerReady = false;
+   playerContainer.replaceChildren();
+ }
+ document.getElementById('player-close').onclick = ()=>{ playRequest++; floatingPlayer.style.display='none'; closeVideo(); };
+diff --git a/public/index.html b/public/index.html
+index 65d373a..a88afbe 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -163,6 +163,11 @@
+     <button id="player-close" class="btn-ghost">✖</button>
+   </div>
+   <div id="player-iframe-container"></div>
++  <div id="player-queue" hidden style="text-align:center;padding:8px 8px 0">
++    <button id="player-prev" class="btn-ghost">⏮ Anterior</button>
++    <span id="player-position"></span>
++    <button id="player-next" class="btn-ghost">Próxima ⏭</button>
++  </div>
+   <div style="display:flex;gap:6px;padding:8px">
+     <input id="player-link" placeholder="Colar link do YouTube" aria-label="Link do YouTube para esta música" style="flex:1;min-width:0">
+     <button id="player-link-save" class="btn-ghost">Usar</button>
